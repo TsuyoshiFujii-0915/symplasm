@@ -32,6 +32,23 @@ def main() -> None:
     chat.add_argument("client", type=Path)
     chat.add_argument("--ports", type=int, nargs=2, required=True, metavar=("A", "B"))
     chat.add_argument("--max-tokens", type=int, required=True)
+    reference = commands.add_parser(
+        "reference", help="Record full-model outputs on CPU"
+    )
+    reference.set_defaults(action="reference")
+    reference.add_argument("source", type=Path)
+    reference.add_argument("client", type=Path)
+    reference.add_argument("output", type=Path)
+    evaluation = commands.add_parser(
+        "eval", help="Compare the RPC path to a saved reference"
+    )
+    evaluation.set_defaults(action="eval")
+    evaluation.add_argument("client", type=Path)
+    evaluation.add_argument("reference", type=Path)
+    evaluation.add_argument(
+        "--ports", type=int, nargs=2, required=True, metavar=("A", "B")
+    )
+    evaluation.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     match args.action:
         case "prepare":
@@ -55,6 +72,22 @@ def main() -> None:
                     Client(args.client), input(), tuple(args.ports), args.max_tokens
                 )
             )
+            return
+        case "reference":
+            from symplasm.engine import Client
+            from symplasm.evaluation import build_reference
+
+            build_reference(args.source, Client(args.client), args.output)
+        case "eval":
+            from symplasm.engine import Client
+            from symplasm.evaluation import evaluate
+
+            status = evaluate(
+                Client(args.client), tuple(args.ports), args.reference, args.report
+            )
+            print(f"Numerics: {status}, PoC: BLOCKED ({args.report})")
+            if status != "PASS":
+                raise SystemExit(1)
             return
         case _:
             raise ValueError(f"Unsupported command: {args.action}")
