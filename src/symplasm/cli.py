@@ -19,6 +19,19 @@ def main() -> None:
         "verify", help="Verify all module files and the inventory"
     )
     verify.add_argument("modules", type=Path)
+    worker = commands.add_parser("worker").add_subparsers(required=True, dest="action")
+    serve = worker.add_parser("serve", help="Serve one verified module on loopback")
+    serve.add_argument("module", type=Path)
+    serve.add_argument("--role", choices=["a", "b"], required=True)
+    serve.add_argument("--device", choices=["cpu", "mps", "cuda"], required=True)
+    serve.add_argument("--port", type=int, required=True)
+    chat = commands.add_parser(
+        "chat", help="Read one prompt from stdin and generate greedily"
+    )
+    chat.set_defaults(action="chat")
+    chat.add_argument("client", type=Path)
+    chat.add_argument("--ports", type=int, nargs=2, required=True, metavar=("A", "B"))
+    chat.add_argument("--max-tokens", type=int, required=True)
     args = parser.parse_args()
     match args.action:
         case "prepare":
@@ -27,6 +40,22 @@ def main() -> None:
             artifacts.export(args.source, args.modules)
         case "verify":
             artifacts.verify(args.modules)
+        case "serve":
+            from symplasm.engine import Stage
+            from symplasm.rpc import serve as run_worker
+
+            run_worker(Stage(args.module, args.role, args.device), args.port)
+            return
+        case "chat":
+            from symplasm.chat import generate
+            from symplasm.engine import Client
+
+            print(
+                generate(
+                    Client(args.client), input(), tuple(args.ports), args.max_tokens
+                )
+            )
+            return
         case _:
             raise ValueError(f"Unsupported command: {args.action}")
     print(f"{args.action}: OK")
