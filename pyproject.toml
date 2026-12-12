@@ -1,0 +1,12 @@
+[project]
+name = "symplasm"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ["torch>=2.8", "safetensors>=0.6", "transformers>=5,<6", "numpy>=2"]
+
+[project.scripts]
+smp = "symplasm.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
