@@ -60,10 +60,20 @@ def receive_tensor(sock: socket.socket, position: int) -> Tensor:
     return value
 
 
-def serve(stage: Stage, port: int) -> None:
-    hello = HELLO.pack(
-        VERSION, bytes.fromhex(MODULES[stage.role]), stage.device.encode()
+def run_session(stage: Stage, sock: socket.socket) -> int:
+    sock.settimeout(TIMEOUT)
+    sock.sendall(
+        HELLO.pack(VERSION, bytes.fromhex(MODULES[stage.role]), stage.device.encode())
     )
+    session = stage.session()
+    while sock.recv(1, socket.MSG_PEEK):
+        pos = session.position
+        hidden = receive_tensor(sock, pos)
+        send_tensor(sock, pos, session.forward(pos, hidden))
+    return session.position
+
+
+def serve(stage: Stage, port: int) -> None:
     with socket.create_server((HOST, port), backlog=1) as server:
         print(
             json.dumps(
@@ -79,15 +89,8 @@ def serve(stage: Stage, port: int) -> None:
         while True:
             sock, _ = server.accept()
             with sock:
-                sock.settimeout(TIMEOUT)
                 try:
-                    sock.sendall(hello)
-                    session = stage.session()
-                    while sock.recv(1, socket.MSG_PEEK):
-                        pos = session.position
-                        hidden = receive_tensor(sock, pos)
-                        send_tensor(sock, pos, session.forward(pos, hidden))
-                    del session
+                    run_session(stage, sock)
                 except (OSError, ValueError) as error:
                     print(
                         f"worker {stage.role} aborted session: {error}",
